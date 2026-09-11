@@ -1,3 +1,7 @@
+.ytp-timed-markers-container:has(.__youtube-timestamps__bar) {
+    z-index: 100 !important;
+}
+
 .ytp-scrubber-container {
     pointer-events: none;
 }
