@@ -1,3 +1,8 @@
+.ytp-timed-markers-container:has(.__youtube-timestamps__bar) {
+    z-index: 100 !important;
+    pointer-events: none
+}
+
 .ytp-scrubber-container {
     pointer-events: none;
 }
@@ -19,6 +24,7 @@
     width: 0.5%;
     position: fixed;
     background-color: white;
+    pointer-events: auto
 }
 
 .__youtube-timestamps__preview-wrapper {
