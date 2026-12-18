@@ -29,7 +29,7 @@ function main() {
     }
     fetchTimeComments(videoId)
         .then(timeComments => {
-            if (videoId !== getVideoId()) {
+            if (videoId !== getVideoId() || timeComments.length === 0) {
                 return
             }
             addTimeComments(timeComments)
@@ -52,7 +52,9 @@ function getVideo() {
 
 function fetchTimeComments(videoId) {
     return new Promise((resolve) => {
-        chrome.runtime.sendMessage({type: 'fetchTimeComments', videoId}, resolve)
+        chrome.runtime.sendMessage({type: 'fetchTimeComments', videoId}, timeComments => {
+            resolve(chrome.runtime.lastError ? [] : timeComments)
+        })
     })
 }
 
