@@ -17,23 +17,21 @@ export async function fetchComments(videoId) {
     while (prevToken !== token && pageCount < MAX_COMMENT_PAGES && comments.length < MAX_COMMENTS) {
         const commentsResponse = await fetchNext(token)
         prevToken = token
-        const items = pageCount === 0
-            ? commentsResponse.onResponseReceivedEndpoints[1].reloadContinuationItemsCommand.continuationItems
-            : commentsResponse.onResponseReceivedEndpoints[0].appendContinuationItemsAction.continuationItems
-        if (!items) {
-            break
-        }
+        const command = pageCount === 0 ? 'reloadContinuationItemsCommand' : 'appendContinuationItemsAction'
+        const items = arrayOrEmpty(commentsResponse?.onResponseReceivedEndpoints)
+            .flatMap(endpoint => arrayOrEmpty(endpoint?.[command]?.continuationItems))
+        const mutations = arrayOrEmpty(commentsResponse?.frameworkUpdates?.entityBatchUpdate?.mutations)
 
         for (const item of items) {
-            if (item.commentThreadRenderer) {
+            if (item?.commentThreadRenderer) {
                 const commentThreadRenderer = item.commentThreadRenderer
-                if (commentThreadRenderer.comment) {
+                if (commentThreadRenderer.comment?.commentRenderer) {
                     const cr = commentThreadRenderer.comment.commentRenderer
                     const commentId = cr.commentId
-                    const authorName = cr.authorText.simpleText
-                    const authorAvatar = cr.authorThumbnail.thumbnails[0].url
-                    const text = cr.contentText.runs
-                        .map(run => run.text)
+                    const authorName = cr.authorText?.simpleText
+                    const authorAvatar = cr.authorThumbnail?.thumbnails?.[0]?.url
+                    const text = arrayOrEmpty(cr.contentText?.runs)
+                        .map(run => run?.text)
                         .join("")
                     comments.push({
                         commentId,
@@ -42,15 +40,16 @@ export async function fetchComments(videoId) {
                         text
                     })
                 } else if (commentThreadRenderer.commentViewModel) {
-                    const commentViewModel = commentThreadRenderer.commentViewModel.commentViewModel
-                    const commentKey = commentViewModel.commentKey
-                    //TODO collect in a map once instead of searching every time
-                    const mutation = commentsResponse.frameworkUpdates.entityBatchUpdate.mutations
-                        .find(e => e.entityKey === commentKey)
-                    const commentEntityPayload = mutation.payload.commentEntityPayload
+                    const commentKey = commentThreadRenderer.commentViewModel.commentViewModel?.commentKey
+                    const mutation = mutations.find(m => commentKey && m?.entityKey === commentKey &&
+                        typeof m.payload?.commentEntityPayload?.properties?.content?.content === 'string')
+                    const commentEntityPayload = mutation?.payload?.commentEntityPayload
+                    if (!commentEntityPayload) {
+                        continue
+                    }
                     const commentId = commentEntityPayload.properties.commentId
-                    const authorName = commentEntityPayload.author.displayName
-                    const authorAvatar = commentEntityPayload.author.avatarThumbnailUrl
+                    const authorName = commentEntityPayload.author?.displayName
+                    const authorAvatar = commentEntityPayload.author?.avatarThumbnailUrl
                     const text = commentEntityPayload.properties.content.content
                     comments.push({
                         commentId,
@@ -59,8 +58,8 @@ export async function fetchComments(videoId) {
                         text
                     })
                 }
-            } else if (item.continuationItemRenderer) {
-                token = item.continuationItemRenderer.continuationEndpoint.continuationCommand.token
+            } else if (item?.continuationItemRenderer) {
+                token = continuationToken(item) ?? token
             }
         }
         pageCount++
@@ -68,15 +67,26 @@ export async function fetchComments(videoId) {
     return comments
 }
 
+function arrayOrEmpty(value) {
+    return Array.isArray(value) ? value : []
+}
+
+function continuationToken(item) {
+    return item?.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token
+}
+
 function commentsContinuationToken(videoResponse) {
     const response = Array.isArray(videoResponse)
-        ? videoResponse.find(e => e.response).response
-        : videoResponse.response
-    return response
-        .contents.twoColumnWatchNextResults.results.results
-        .contents.find(e => e.itemSectionRenderer && e.itemSectionRenderer.sectionIdentifier === 'comment-item-section').itemSectionRenderer
-        .contents[0].continuationItemRenderer// When comments are disabled there is messageRenderer instead.
-        ?.continuationEndpoint.continuationCommand.token
+        ? videoResponse.find(e => e?.response)?.response
+        : videoResponse?.response
+    const sections = response?.contents?.twoColumnWatchNextResults?.results?.results?.contents
+    const section = arrayOrEmpty(sections).find(e => e?.itemSectionRenderer?.sectionIdentifier === 'comment-item-section')
+    for (const item of arrayOrEmpty(section?.itemSectionRenderer.contents)) {
+        const token = continuationToken(item)
+        if (token) {
+            return token
+        }
+    }
 }
 
 async function fetchVideo(videoId) {

@@ -125,7 +125,13 @@ function showPreview(timeComment) {
     const tooltip = getTooltip()
     const preview = getOrCreatePreview()
     preview.style.display = ''
-    preview.querySelector('.__youtube-timestamps__preview__avatar').src = timeComment.authorAvatar
+    const avatar = preview.querySelector('.__youtube-timestamps__preview__avatar')
+    avatar.hidden = !timeComment.authorAvatar
+    if (timeComment.authorAvatar) {
+        avatar.src = timeComment.authorAvatar
+    } else {
+        avatar.removeAttribute('src')
+    }
     preview.querySelector('.__youtube-timestamps__preview__name').textContent = timeComment.authorName
     const textNode = preview.querySelector('.__youtube-timestamps__preview__text')
     textNode.innerHTML = ''

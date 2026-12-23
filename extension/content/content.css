@@ -44,6 +44,7 @@
 .__youtube-timestamps__preview__author {
     display: flex;
     align-items: center;
+    gap: 8px;
 }
 
 .__youtube-timestamps__preview__avatar {
@@ -57,8 +58,6 @@
     font-size: 13px;/* was 1.3rem */
     font-weight: 500;
     line-height: 18px;/* was 1.8rem */
-
-    margin-left: 8px;
 }
 
 .__youtube-timestamps__preview__text {
