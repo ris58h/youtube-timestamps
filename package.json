@@ -2,6 +2,7 @@
     "name": "youtube-timestamps",
     "type": "module",
     "scripts": {
+        "test": "node --test",
         "dist": "node dist.js"
     },
     "devDependencies": {
