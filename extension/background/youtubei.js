@@ -1,12 +1,36 @@
 const MAX_COMMENT_PAGES = 5
 const MAX_COMMENTS = 100
 
+const NEXT_URL = 'https://www.youtube.com/youtubei/v1/next'
 const INNERTUBE_API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
 const INNERTUBE_CLIENT_NAME = "WEB"
 const INNERTUBE_CLIENT_VERSION = "2.20211129.09.00"
+let originRuleReady
+
+// YouTube rejects the extension's Origin. Leave the page's own requests alone.
+function configureOriginRule() {
+    // Firefox uses a per-install UUID for the extension host, distinct from runtime.id.
+    const extensionHost = new URL(chrome.runtime.getURL('')).hostname
+    return chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: [1],
+        addRules: [{
+            id: 1,
+            action: {
+                type: 'modifyHeaders',
+                requestHeaders: [{ header: 'origin', operation: 'remove' }]
+            },
+            condition: {
+                initiatorDomains: [extensionHost],
+                urlFilter: `|${NEXT_URL}?`,
+                resourceTypes: ['xmlhttprequest'],
+                requestMethods: ['post']
+            }
+        }]
+    })
+}
 
 export async function fetchComments(videoId) {
-    const videoResponse = await fetchVideo(videoId)
+    const videoResponse = await fetchNext({ videoId })
     let token = commentsContinuationToken(videoResponse)
     if (!token) {
         return []
@@ -15,7 +39,7 @@ export async function fetchComments(videoId) {
     let prevToken
     let pageCount = 0
     while (prevToken !== token && pageCount < MAX_COMMENT_PAGES && comments.length < MAX_COMMENTS) {
-        const commentsResponse = await fetchNext(token)
+        const commentsResponse = await fetchNext({ continuation: token })
         prevToken = token
         const command = pageCount === 0 ? 'reloadContinuationItemsCommand' : 'appendContinuationItemsAction'
         const items = arrayOrEmpty(commentsResponse?.onResponseReceivedEndpoints)
@@ -75,10 +99,7 @@ function continuationToken(item) {
     return item?.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token
 }
 
-function commentsContinuationToken(videoResponse) {
-    const response = Array.isArray(videoResponse)
-        ? videoResponse.find(e => e?.response)?.response
-        : videoResponse?.response
+function commentsContinuationToken(response) {
     const sections = response?.contents?.twoColumnWatchNextResults?.results?.results?.contents
     const section = arrayOrEmpty(sections).find(e => e?.itemSectionRenderer?.sectionIdentifier === 'comment-item-section')
     for (const item of arrayOrEmpty(section?.itemSectionRenderer.contents)) {
@@ -89,18 +110,16 @@ function commentsContinuationToken(videoResponse) {
     }
 }
 
-async function fetchVideo(videoId) {
-    const response = await fetch(`https://www.youtube.com/watch?v=${videoId}&pbj=1`, {
-        credentials: "omit",
-        headers: {
-            "X-Youtube-Client-Name": "1",
-            "X-Youtube-Client-Version": INNERTUBE_CLIENT_VERSION
-        }
-    })
-    return await response.json()
-}
+async function fetchNext(params) {
+    // Share setup across concurrent requests, but allow a later retry if registration fails.
+    try {
+        originRuleReady ??= configureOriginRule()
+        await originRuleReady
+    } catch (error) {
+        originRuleReady = undefined
+        throw error
+    }
 
-async function fetchNext(continuation) {
     const body = {
         context: {
             client: {
@@ -108,15 +127,22 @@ async function fetchNext(continuation) {
                 clientVersion: INNERTUBE_CLIENT_VERSION
             }
         },
-        continuation
+        ...params
     }
-    const response = await fetch(`https://www.youtube.com/youtubei/v1/next?key=${INNERTUBE_API_KEY}`, {
+    const response = await fetch(`${NEXT_URL}?key=${INNERTUBE_API_KEY}`, {
         method: "POST",
         credentials: "omit",
+        redirect: "manual",
         headers: {
             "Content-Type": "application/json"
         },
         body: JSON.stringify(body)
     })
-    return await response.json()
+    if (response.type === 'opaqueredirect') {
+        return null
+    }
+    if (!response.ok) {
+        throw new Error(`YouTube request failed with status ${response.status}`)
+    }
+    return response.json()
 }

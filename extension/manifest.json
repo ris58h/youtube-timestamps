@@ -13,15 +13,6 @@
 
     "permissions": ["declarativeNetRequestWithHostAccess"],
     "host_permissions": ["https://www.youtube.com/"],
-    "declarative_net_request": {
-        "rule_resources": [
-            {
-                "id": "ruleset_1",
-                "enabled": true,
-                "path": "rules.json"
-            }
-        ]
-    },
 
     "icons": {
         "16": "icons/icon16.png",
